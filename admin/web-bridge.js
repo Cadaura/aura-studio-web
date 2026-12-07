@@ -23,11 +23,14 @@
   const tokens=pending?.session||session;
   const headers={'Content-Type':'application/json',apikey:key};
   if(!noToken&&tokens?.access_token)headers.Authorization='Bearer '+tokens.access_token;
-  const body={...payload,action,mode:'admin',device_id:device,device_name:'Aura Admin Veb',app_version:'1.0.6'};
+  const body={...payload,action,mode:'admin',device_id:device,device_name:'Aura Admin Veb',app_version:'1.2.7'};
   if(action.startsWith('mfa.')||action==='auth.password')body.refresh_token=tokens?.refresh_token;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   try{
-   const res=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify(body),signal:controller.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+   const columnRoute=action==='column.assignments'?'aura_column_admin_state':action==='column.assign'?'aura_column_assign':null;
+   const url=columnRoute?'https://atiyisqbdrtrmpjtwakv.supabase.co/rest/v1/rpc/'+columnRoute:endpoint;
+   const requestBody=columnRoute?(action==='column.assign'?{p_kind:payload.target_kind,p_target:payload.target_id,p_enabled:payload.enabled}:{}):body;
+   const res=await fetch(url,{method:'POST',headers,body:JSON.stringify(requestBody),signal:controller.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
    const data=await res.json().catch(()=>({error:'Server cavabı oxunmadı.'}));
    if(!res.ok)throw Object.assign(Error(data.error||'Əməliyyat tamamlanmadı.'),{status:res.status});
    return data;
@@ -52,6 +55,7 @@
   }
  }
  async function request(action,payload={}){
+  if(action==='column.assignments'||action==='column.assign')return authorized(action,payload);
   if(action==='auth.state')return empty();
   if(action==='auth.login'){profile=null;pending=null;save(null);return accept(await call(action,payload,true));}
   if(action==='auth.logout'){

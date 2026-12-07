@@ -1,0 +1,16 @@
+(() => {
+ 'use strict';if(document.body.dataset.mode!=='admin')return;
+ const $=s=>document.querySelector(s),button=document.createElement('button');button.type='button';button.className='nav';button.textContent='Sütun sistemləri';button.id='adminColumnLocal';$('.side [data-admin-page="rigels"]').after(button);
+ let selected=false,token=0;
+ async function render(){selected=true;const seq=++token;$('#adminTitle').textContent='Sütun sistemləri';$('#adminCrumb').textContent='Sütun sistemləri';$('#adminMessage').textContent='Sistemi hesaba və ya bütün komandaya təyin edin. Fərdi təyinat komanda təyinatından üstündür.';
+ document.querySelectorAll('[data-admin-page]').forEach(b=>b.classList.remove('active'));button.classList.add('active');const host=$('#adminBody');host.replaceChildren();
+ const card=document.createElement('div');card.className='pageCard';card.innerHTML='<div class="eyebrow">AURA / SÜTUN KİTABXANASI</div><h2>Aura Sütun · Açılış 1.4</h2><p>Sütun, kürsü, bünövrə və mərtəbə səviyyələri. Təyinat digər kompüterlərə server vasitəsilə ötürülür.</p><label for="columnAdminUser">İstifadəçi və ya komanda</label><select id="columnAdminUser" style="width:100%;margin:10px 0 18px"></select><div class="sectionFoot"><button class="btn lime" id="columnAdminGrant" type="button">Sistemi təyin et</button><button class="btn light" id="columnAdminRevoke" type="button">Girişi bağla</button></div><p id="columnAdminStatus" role="status">Məlumatlar alınır…</p>';host.append(card);
+ try{const [overview,state]=await Promise.all([auraRequest('admin.overview'),auraRequest('column.assignments')]);if(!selected||seq!==token)return;
+ const list=$('#columnAdminUser'),assignments=state.assignments||[];
+ for(const [kind,items] of [['company',overview.companies.filter(c=>c.enabled)],['user',overview.users.filter(u=>u.enabled)]]){const group=document.createElement('optgroup');group.label=kind==='company'?'Komandalar':'İstifadəçilər';items.forEach(u=>{const o=document.createElement('option');o.value=kind+':'+u.id;const a=assignments.find(a=>a.target_kind===kind&&a.target_id===u.id);o.textContent=(u.display_name||u.name||u.email||u.id)+' · '+(a?(a.enabled?'Təyin edilib':'Bağlanıb'):'Təyinat yoxdur');group.append(o)});list.append(group)}
+ const ready=state.items?.some(i=>i.id==='stun-opening-1.4');$('#columnAdminStatus').textContent=ready?'Sütun sistemi hazırdır. Təyin edilməyən hesab yalnız 28 dekabr geri sayımını görür.':'Sütun LISP-i server kitabxanasına əlavə edilməyib.';
+ for(const [id,enabled] of [['columnAdminGrant',true],['columnAdminRevoke',false]]){$('#'+id).disabled=!ready;$('#'+id).onclick=async()=>{const controls=card.querySelectorAll('button');controls.forEach(b=>b.disabled=true);try{const [target_kind,target_id]=list.value.split(':');await auraRequest('column.assign',{target_kind,target_id,enabled});if(selected)await render()}catch(e){$('#columnAdminStatus').textContent=e.message}finally{controls.forEach(b=>b.disabled=!ready)}}}
+ }catch(e){if(selected&&seq===token)$('#columnAdminStatus').textContent=e.message}
+ }
+ button.onclick=render;document.querySelectorAll('[data-admin-page],#adminRefresh').forEach(b=>b.addEventListener('click',()=>{selected=false;token++;button.classList.remove('active')}));
+})();
