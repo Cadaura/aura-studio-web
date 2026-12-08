@@ -23,7 +23,7 @@
   const tokens=pending?.session||session;
   const headers={'Content-Type':'application/json',apikey:key};
   if(!noToken&&tokens?.access_token)headers.Authorization='Bearer '+tokens.access_token;
-  const body={...payload,action,mode:'admin',device_id:device,device_name:'Aura Admin Veb',app_version:'1.2.7'};
+  const body={...payload,action,mode:'admin',device_id:device,device_name:'Aura Admin Veb',app_version:'1.2.8'};
   if(action.startsWith('mfa.')||action==='auth.password')body.refresh_token=tokens?.refresh_token;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   try{
