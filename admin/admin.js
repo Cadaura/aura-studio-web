@@ -1,18 +1,27 @@
 (() => {
  'use strict';const $=s=>document.querySelector(s);let data=null,page='overview',busy=false,last=0;
- const titles={rigels:'Rigellər',overview:'İş məkanınız, bir baxışda.',users:'Aktiv hesablar',suspended:'Dayandırılmış hesablar',devices:'Aktiv iş yerləri.',events:'Bütün fəaliyyət hadisələri.',releases:'Yenilikləri çatdırın.',support:'Dəstək müraciətləri'};
+ const titles={rigels:'Rigel kitabxanası',overview:'Ümumi baxış',users:'Aktiv hesablar',suspended:'Dayandırılmış hesablar',devices:'Cihazlar',events:'Fəaliyyət tarixçəsi',releases:'Yeniləmələr',support:'Dəstək müraciətləri'};
  let accountQuery='', accountExpiry={};
+ const eventLabels={login_succeeded:'Uğurlu giriş',login_failed:'Uğursuz giriş',session_refreshed:'Sessiya yeniləndi',app_opened:'Tətbiq açıldı',app_closed:'Tətbiq bağlandı',page_opened:'Bölmə açıldı',heartbeat:'Bağlantı yoxlanıldı',rigel_command_dispatched:'Rigel əmri göndərildi',drawing_completed:'Çertyoj hazırlandı',drawing_failed:'Çertyoj hazırlanmadı',drawing_cancelled:'Hazırlama ləğv edildi',settings_changed:'Ayarlar dəyişdirildi',password_changed:'Parol dəyişdirildi',update_checked:'Yeniləmə yoxlanıldı',update_download_opened:'Yeniləmə yükləndi',online_restored:'Bağlantı bərpa edildi',offline_entered:'İnternetsiz rejim',admin_rigel_assigned:'Rigel təyin edildi',admin_user_created:'Hesab yaradıldı'};
+ const eventName=kind=>eventLabels[kind]||kind;
  const date=v=>v?new Date(v).toLocaleString('az-AZ'):'—';
  const status=message=>$('#adminMessage').textContent=message;
  function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);if(cls)el.className=cls;return el}
  function action(label,handler){const b=node('button',label);b.type='button';b.onclick=handler;return b}
- function table(headers,rows){const wrap=node('div',undefined,'admin-table-wrap'),t=node('table',undefined,'admin-table');const tr=node('tr');headers.forEach(h=>tr.append(node('th',h)));const thead=node('thead');thead.append(tr);t.append(thead);const body=node('tbody');for(const row of rows){const tr=node('tr');for(const value of row){const td=node('td');if(value instanceof Node)td.append(value);else td.textContent=String(value??'—');tr.append(td)}body.append(tr)}if(!rows.length){const tr=node('tr'),td=node('td','Hələ məlumat yoxdur.');td.colSpan=headers.length;tr.append(td);body.append(tr)}t.append(body);wrap.append(t);return wrap}
+ function table(headers,rows){
+ const wrap=node('div',undefined,'admin-table-wrap'),t=node('table',undefined,'admin-table'),head=node('thead'),tr=node('tr'),body=node('tbody');let pageIndex=0,sortIndex=-1,direction=1;const size=25;
+ const pager=node('div',undefined,'admin-pager'),count=node('span'),controls=node('div',undefined,'admin-pager-controls'),position=node('span'),prev=action('←',()=>{pageIndex--;draw()}),next=action('→',()=>{pageIndex++;draw()});prev.setAttribute('aria-label','Əvvəlki səhifə');next.setAttribute('aria-label','Növbəti səhifə');controls.append(prev,position,next);pager.append(count,controls);
+ const value=v=>v instanceof Node?v.textContent:String(v??'');
+ headers.forEach((label,i)=>{if(['Əməliyyat','Təyinat'].includes(label)){const th=node('th',label);th.scope='col';tr.append(th);return}const th=node('th'),button=action('',()=>{direction=sortIndex===i?-direction:1;sortIndex=i;pageIndex=0;draw()}),indicator=node('span','↕');button.className='admin-table-sort';button.append(node('span',label),indicator);th.scope='col';th.append(button);tr.append(th)});head.append(tr);t.append(head,body);wrap.append(t,pager);
+ function draw(){body.replaceChildren();let ordered=[...rows];if(sortIndex>=0)ordered.sort((a,b)=>direction*value(a[sortIndex]).localeCompare(value(b[sortIndex]),'az',{numeric:true,sensitivity:'base'}));const pages=Math.max(1,Math.ceil(ordered.length/size));pageIndex=Math.max(0,Math.min(pageIndex,pages-1));const start=pageIndex*size;for(const row of ordered.slice(start,start+size)){const tr=node('tr');row.forEach((v,i)=>{const td=node('td');td.dataset.label=headers[i];if(v instanceof Node)td.append(v);else if(['Aktiv','Qeyri-aktiv','Dayandırılıb','Vaxt bitib'].includes(String(v))){const badge=node('span',String(v),'admin-state');badge.dataset.state=v==='Aktiv'?'on':'off';td.append(badge)}else td.textContent=String(v??'—');tr.append(td)});body.append(tr)}if(!rows.length){const tr=node('tr'),td=node('td','Göstəriləcək məlumat yoxdur. Filtrləri dəyişərək yenidən yoxlaya bilərsiniz.','admin-empty-table');td.colSpan=headers.length;tr.append(td);body.append(tr)}count.textContent=rows.length?(start+1)+'–'+Math.min(start+size,rows.length)+' / '+rows.length+' qeyd':'0 qeyd';position.textContent=(pageIndex+1)+' / '+pages;prev.disabled=pageIndex===0;next.disabled=pageIndex===pages-1;controls.hidden=rows.length<=size;[...head.querySelectorAll('th')].forEach((th,i)=>th.setAttribute('aria-sort',i===sortIndex?(direction===1?'ascending':'descending'):'none'))}draw();return wrap;
+ }
+
  function userName(id){return data.users.find(u=>u.id===id)?.display_name||'—'}
  function companyName(id){return data.companies.find(c=>c.id===id)?.name||'—'}
  function license(company){return data.licenses.find(l=>l.company_id===company)}
- async function refresh(force=false){if(busy||(!force&&Date.now()-last<300000))return;busy=true;try{data=await auraRequest('admin.overview');last=Date.now();render();status('Server məlumatları yeniləndi · '+new Date().toLocaleTimeString('az-AZ'))}catch(e){status(e.message)}finally{busy=false}}
+ async function refresh(force=false){if(busy||(!force&&Date.now()-last<300000))return;busy=true;try{const [overview,library]=await Promise.all([auraRequest('admin.overview'),auraRequest('admin.rigelLibrary')]);data=overview;data.rigelLibrary=library.items||[];last=Date.now();render();status('Server məlumatları yeniləndi · '+new Date().toLocaleTimeString('az-AZ'))}catch(e){status(e.message)}finally{busy=false}}
  async function mutate(name,payload){try{await auraRequest(name,payload);await refresh(true)}catch(e){status(e.message)}}
- function render(){if(!data)return;$('#adminTitle').textContent=titles[page];$('#adminCrumb').textContent=titles[page];const host=$('#adminBody');host.replaceChildren();document.querySelectorAll('[data-admin-page]').forEach(b=>b.classList.toggle('active',b.dataset.adminPage===page));
+ function render(){if(!data||document.querySelector('#adminColumnLocal.active'))return;$('#adminTitle').textContent=titles[page];$('#adminCrumb').textContent=titles[page];const host=$('#adminBody');host.replaceChildren();document.querySelectorAll('[data-admin-page]').forEach(b=>b.classList.toggle('active',b.dataset.adminPage===page));
   if(page==='overview'){
    const unexpired=expiry=>!expiry||Date.parse(expiry)>Date.now();
    const companies=new Set(data.companies.filter(company=>{
@@ -37,7 +46,7 @@
     metrics.append(card);
    }
    host.append(metrics);
-   if(data.usage){const u=data.usage;host.append(node('h2','Server istifadəsi'),node('p','Bu ay Aura API sorğuları: '+Number(u.month_calls).toLocaleString('az-AZ')+' / '+Number(u.function_budget).toLocaleString('az-AZ')+' · bu gün: '+u.today_calls),node('p','Verilənlər bazası: '+(u.database_bytes/1048576).toFixed(1)+' / '+(u.database_budget_bytes/1048576)+' MB'),node('p','Ölçmə başlanğıcı: '+date(u.measured_since)+'. Sorğu sayğacı yalnız Aura API çağırışlarını əhatə edir; Supabase-in rəsmi hesablaşma göstəricisi deyil. Pulsuz plan limitləri dəyişə bilər.'))}const filterBox=node('div',undefined,'sectionFoot');
+   if(data.usage){const u=data.usage;const server=node('details',undefined,'admin-server-summary');server.append(node('summary','Server istifadəsi və limitlər'));server.append(node('h2','Server istifadəsi'),node('p','Bu ay Aura API sorğuları: '+Number(u.month_calls).toLocaleString('az-AZ')+' / '+Number(u.function_budget).toLocaleString('az-AZ')+' · bu gün: '+u.today_calls),node('p','Verilənlər bazası: '+(u.database_bytes/1048576).toFixed(1)+' / '+(u.database_budget_bytes/1048576)+' MB'),node('p','Ölçmə başlanğıcı: '+date(u.measured_since)+'. Sorğu sayğacı yalnız Aura API çağırışlarını əhatə edir; Supabase-in rəsmi hesablaşma göstəricisi deyil. Pulsuz plan limitləri dəyişə bilər.'));host.append(server)}host.append(node('h2','Şirkətlər'));const filterBox=node('div',undefined,'sectionFoot');
    const nameFilter=node('input',undefined,'admin-filter');
    nameFilter.placeholder='Şirkət adı';
    nameFilter.setAttribute('aria-label','Şirkət adına görə axtar');
@@ -70,11 +79,11 @@
   if(page==='rigels')renderRigels(host);
   if(page==='users'){
    const teams=activeTeams();
-   host.append(node('h2','Aktiv komandalar'),table(['Komanda','Paket','Üzvlər','Əməliyyat'],teams.map(company=>{
+   const teamPanel=node('details',undefined,'admin-team-summary');teamPanel.append(node('summary','Aktiv komandalar · '+teams.length));teamPanel.append(table(['Komanda','Paket','Üzvlər','Əməliyyat'],teams.map(company=>{
     const pack=license(company.id);
     return [company.name,[pack.plan,pack.tier].filter(Boolean).join(' '),
      teamMembers(company.id).map(user=>user.display_name).join(', ')||'—',action('İdarə et',()=>manageTeam(company))];
-   })),node('h2','Aktiv hesablar'));
+   })));host.append(teamPanel,node('h2','İstifadəçilər'));
   }
   if(page==='users'||page==='suspended'){
    const search=node('input',undefined,'admin-filter');
@@ -128,7 +137,7 @@
   }
   if(page==='devices')host.append(table(['Cihaz','İstifadəçi / şirkət','Son əlaqə','IP','Vəziyyət','Əməliyyat'],data.devices.map(d=>[d.label,userName(d.user_id)+' / '+companyName(d.company_id),date(d.last_seen),d.last_ip||'—',d.revoked?'Dayandırılıb':'Aktiv',d.revoked?'—':action('Cihazı dayandır',()=>confirmAction('Cihazı dayandır',d.label+' · '+userName(d.user_id),'Bu cihazın Studio-ya girişi bağlanacaq.',()=>auraRequest('admin.deviceRevoke',{device_id:d.id})))])));
   if(page==='events'){
-   const filter=node('input',undefined,'admin-filter');filter.placeholder='İstifadəçi, hadisə və ya IP axtar';filter.setAttribute('aria-label','Hadisələri axtar');const tableHost=node('div');host.append(filter,tableHost);const draw=()=>{const q=filter.value.toLocaleLowerCase();const events=data.events.filter(e=>JSON.stringify([e.kind,userName(e.user_id),companyName(e.company_id),e.ip,e.details]).toLocaleLowerCase().includes(q));tableHost.replaceChildren(table(['Hadisə vaxtı','Serverə çatma vaxtı','İstifadəçi / şirkət','Hadisə','IP / məlumat'],events.map(e=>[date(e.occurred_at),date(e.received_at),userName(e.user_id)+' / '+companyName(e.company_id),e.kind,(e.ip||'—')+' · '+JSON.stringify(e.details)])))};filter.oninput=draw;draw();const more=action('Əvvəlki hadisələri göstər',async()=>{const last=data.events.at(-1);if(!last)return;more.disabled=true;try{const result=await auraRequest('admin.events',{before_time:last.received_at,before_id:last.id});const ids=new Set(data.events.map(e=>e.id));data.events.push(...result.events.filter(e=>!ids.has(e.id)));draw();if(result.events.length<500){more.hidden=true;status('Saxlanmış bütün hadisələr yükləndi.')}}catch(e){status(e.message)}finally{more.disabled=false}});more.className='btn light';more.hidden=data.events.length<500;host.append(more,node('p','Hadisələr 500-lük səhifələrlə açılır. Əvvəlki hadisələri düymə ilə yükləyə bilərsiniz. Axtarış açılan qeydlər üzərində işləyir. İnternetsiz hadisənin başvermə və serverə çatma vaxtları ayrıdır.'));
+   const filter=node('input',undefined,'admin-filter admin-event-filter');filter.placeholder='İstifadəçi, hadisə və ya IP axtar';filter.setAttribute('aria-label','Hadisələri axtar');const tableHost=node('div');host.append(filter,tableHost);const draw=()=>{const q=filter.value.toLocaleLowerCase();const events=data.events.filter(e=>JSON.stringify([e.kind,eventName(e.kind),userName(e.user_id),companyName(e.company_id),e.ip,e.details]).toLocaleLowerCase().includes(q));tableHost.replaceChildren(table(['Hadisə vaxtı','Serverə çatma vaxtı','İstifadəçi / şirkət','Hadisə','IP / məlumat'],events.map(e=>[date(e.occurred_at),date(e.received_at),userName(e.user_id)+' / '+companyName(e.company_id),e.kind,(e.ip||'—')+' · '+JSON.stringify(e.details)])))};filter.oninput=draw;draw();const more=action('Əvvəlki hadisələri göstər',async()=>{const last=data.events.at(-1);if(!last)return;more.disabled=true;try{const result=await auraRequest('admin.events',{before_time:last.received_at,before_id:last.id});const ids=new Set(data.events.map(e=>e.id));data.events.push(...result.events.filter(e=>!ids.has(e.id)));draw();if(result.events.length<500){more.hidden=true;status('Saxlanmış bütün hadisələr yükləndi.')}}catch(e){status(e.message)}finally{more.disabled=false}});more.className='btn light';more.hidden=data.events.length<500;host.append(more,node('p','Hadisələr 500-lük səhifələrlə açılır. Əvvəlki hadisələri düymə ilə yükləyə bilərsiniz. Axtarış açılan qeydlər üzərində işləyir. İnternetsiz hadisənin başvermə və serverə çatma vaxtları ayrıdır.'));
   }
   if(page==='support'){
    auraRequest('admin.support').then(result=>{
@@ -352,9 +361,11 @@
   const libraryKey='aura-rigel-library-v1';
   let library=[];
   try{
-   const stored=window.auraRigelLibrary||[];
+   const stored=JSON.parse(localStorage.getItem(libraryKey)||'[]');
    if(!Array.isArray(stored))throw Error('Invalid library');
-   library=stored;
+   const merged=new Map(stored.map(item=>[item.label.trim().toLocaleLowerCase('az'),item]));
+   for(const item of data.rigelLibrary||[])merged.set(item.label.trim().toLocaleLowerCase('az'),item);
+   library=[...merged.values()];
   }catch{host.append(node('p','Rigel kitabxanası oxunmadı. Saxlanmış məlumatı qorumaq üçün əlavə etmə dayandırılıb.'));return}
   const validItem=item=>typeof item?.label==='string'&&item.label.trim()&&item.label.length<=120
    &&typeof item.source==='string'&&/\(defun\s+c:aura[\s(]/i.test(item.source)&&new TextEncoder().encode(item.source).length<=100000;
@@ -366,15 +377,16 @@
    const label=payload.label.trim(),source=payload.source.trim();
    if(!label||! /\(defun\s+c:aura[\s(]/i.test(source)||new TextEncoder().encode(source).length>100000)throw Error('Aura giriş əmri olan uyğunlaşdırılmış LISP seçin.');
    if(library.some(item=>item.label.toLocaleLowerCase('az')===label.toLocaleLowerCase('az')))throw Error('Bu ad və versiya artıq saxlanılıb.');
-   await auraRequest('admin.saveRigelLibrary',{label,source});window.auraRigelLibrary=(await auraRequest('admin.rigelLibrary')).items;
-   render();
+   await auraRequest('admin.saveRigelLibrary',{label,source});
+   localStorage.setItem(libraryKey,JSON.stringify([...library,{label,source}]));
+   await refresh(true);
   }));
   save.className='btn lime';
   const tools=node('div',undefined,'admin-list-tools');
   const search=node('input',undefined,'admin-filter');
   search.type='search';search.placeholder='Rigel adı və ya versiya';search.setAttribute('aria-label','Rigel axtar');
   const backup=action('Ehtiyat nüsxəsini saxla',async()=>{
-   try{const result=await auraRequest('admin.exportRigelLibrary',{items:library});if(result.saved)status('Ehtiyat faylı endirildi: '+result.name)}
+   try{const result=await auraRequest('admin.exportRigelLibrary',{items:library});if(result.saved)status('Masaüstü → Aura Rigel ehtiyat → '+result.name)}
    catch(error){status(error.message)}
   });
   const picker=node('input');
@@ -388,9 +400,9 @@
     if(payload?.format!=='aura-rigel-library-v1'||!Array.isArray(payload.items)||!payload.items.every(validItem))throw Error('Aura Rigel ehtiyat faylını seçin.');
     const merged=new Map(library.map(item=>[keyOf(item),item]));
     const before=merged.size;
-    for(const item of payload.items){const key=keyOf(item);if(!merged.has(key))merged.set(key,{label:item.label.trim(),source:item.source});}
-    for(const item of merged.values())await auraRequest('admin.saveRigelLibrary',{label:item.label,source:item.source});window.auraRigelLibrary=(await auraRequest('admin.rigelLibrary')).items;
-    render();status((merged.size-before)+' versiya əlavə olundu.');
+    for(const item of payload.items){const key=keyOf(item);if(!merged.has(key)){await auraRequest('admin.saveRigelLibrary',{label:item.label.trim(),source:item.source});merged.set(key,{label:item.label.trim(),source:item.source});}}
+    localStorage.setItem(libraryKey,JSON.stringify([...merged.values()]));
+    await refresh(true);status((merged.size-before)+' versiya əlavə olundu.');
    }catch(error){status(error.message)}
    finally{picker.value=''}
   };
@@ -452,7 +464,7 @@
  const supportButton = document.querySelector('[data-admin-page="releases"]').cloneNode(true);
  supportButton.dataset.adminPage='support';supportButton.textContent='Dəstək';
  document.querySelector('[data-admin-page="releases"]').after(supportButton);
- document.querySelectorAll('[data-admin-page]').forEach(b=>b.onclick=()=>{page=b.dataset.adminPage;render();auraRequest('event.record',{kind:'page_opened',details:{page:'admin/'+page}}).catch(()=>{})});$('#adminRefresh').onclick=()=>refresh(true);$('#adminNewUser').onclick=createUser;$('#adminPassword').onclick=()=>window.auraChangePassword();$('#adminLogout').onclick=async()=>{try{window.auraApplyAuth(await auraRequest('auth.logout'));data=null;closeAdminDialog();$('#adminBody').replaceChildren()}catch(e){status(e.message)}};
+ document.querySelectorAll('[data-admin-page]').forEach(b=>b.onclick=()=>{document.querySelector('#adminColumnLocal')?.classList.remove('active');page=b.dataset.adminPage;render();auraRequest('event.record',{kind:'page_opened',details:{page:'admin/'+page}}).catch(()=>{})});$('#adminRefresh').onclick=()=>refresh(true);$('#adminNewUser').onclick=createUser;$('#adminPassword').onclick=()=>window.auraChangePassword();$('#adminLogout').onclick=async()=>{try{window.auraApplyAuth(await auraRequest('auth.logout'));data=null;closeAdminDialog();$('#adminBody').replaceChildren()}catch(e){status(e.message)}};
  window.addEventListener('aura-auth',e=>{if(e.detail.authenticated&&e.detail.online)refresh();else if(!e.detail.authenticated){data=null;closeAdminDialog();$('#adminBody').replaceChildren()}});
  setInterval(()=>{if(!document.hidden&&window.auraAuthState?.authenticated&&window.auraAuthState?.online)refresh()},300000);
 })();
