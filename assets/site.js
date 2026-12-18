@@ -87,7 +87,7 @@ async function latest(){
  if(!res.ok)return;
  const envelope=await res.json();
  const r=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(envelope.payload),c=>c.charCodeAt(0))));
- if(r.product!=='aura-studio'||!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(r.version)||r.version.split('.').reduce((a,n)=>a*1000+Number(n),0)<=1004003)return;
+ if(r.product!=='aura-studio'||!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(r.version)||r.version.split('.').reduce((a,n)=>a*1000+Number(n),0)<=1004004)return;
  const path='downloads/AuraStudioSetup-'+r.version+'.exe';
  if(r.download_url!=='https://cadaura.github.io/aura-studio-web/'+path)return;
  document.querySelectorAll('[data-download]').forEach(link=>link.href=path);
